@@ -508,6 +508,24 @@ impl Snapshotter {
         .expect("Must be able to upgrade here")
     }
 
+    /// Return the snapshot copy of `element`, creating it on demand.
+    ///
+    /// Expressions can reference elements that the tree walk has not reached
+    /// yet, so the element may not have been copied at this point.
+    fn use_or_create_element(
+        &mut self,
+        element: &object_tree::ElementRc,
+    ) -> object_tree::ElementRc {
+        if let Some(copy) = self
+            .element_map
+            .get(&by_address::ByAddress(element.clone()))
+            .and_then(|weak| weak.upgrade())
+        {
+            return copy;
+        }
+        self.create_element(element)
+    }
+
     fn snapshot_element(
         &mut self,
         element: &object_tree::ElementRc,
@@ -828,13 +846,11 @@ impl Snapshotter {
         use expression_tree::Expression;
         match expr {
             Expression::PropertyReference(nr) => Expression::PropertyReference(nr.snapshot(self)),
-            Expression::ElementReference(el) => {
-                Expression::ElementReference(if let Some(el) = el.upgrade() {
-                    Rc::downgrade(&el)
-                } else {
-                    Weak::default()
-                })
-            }
+            Expression::ElementReference(el) => Expression::ElementReference(
+                el.upgrade()
+                    .map(|el| Rc::downgrade(&self.use_or_create_element(&el)))
+                    .unwrap_or_default(),
+            ),
             Expression::RepeaterIndexReference { element } => Expression::RepeaterIndexReference {
                 element: if let Some(el) = element.upgrade() {
                     Rc::downgrade(&el)
