@@ -68,12 +68,21 @@ export component ComboBoxBase {
         root.update-current-value();
     }
 
+    // The last value this widget wrote to `current-value` from the model. A
+    // `changed current-value` that still sees this value comes from the widget (a clamp or a
+    // selection), not from the application, and must not be reverse-looked-up: the
+    // application may have written `current-index` in the same event loop, and that write
+    // has to win. See https://github.com/slint-ui/slint/issues/15506.
+    property <string> derived-value;
+
     function update-current-value() {
         if root.current-index < 0 || root.current-index >= root.model.length {
+            root.derived-value = "";
             root.current-value = "";
             return;
         }
-        root.current-value = root.model[root.current-index];
+        root.derived-value = root.model[root.current-index];
+        root.current-value = root.derived-value;
     }
 
     changed model => {
@@ -95,7 +104,9 @@ export component ComboBoxBase {
     // holds is a no-op even when the "select the first match" contract says it shouldn't be.
     // See https://github.com/slint-ui/slint/issues/11970.
     changed current-value => {
-        root.reverse-lookup-current-value();
+        if root.current-value != root.derived-value {
+            root.reverse-lookup-current-value();
+        }
     }
 
     // `ComboBox { current-value: "..."; }` replaces the default binding above, so a
